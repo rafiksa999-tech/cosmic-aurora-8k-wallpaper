@@ -1,0 +1,1345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Cosmic Aurora — 8K Live Wallpaper (16:10)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2304060e'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%2338f2c2' stroke-width='2.5' opacity='0.85'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23ffffff'/%3E%3C/svg%3E" />
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000000;
+      color: #f4f7fb;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Inter, Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    #wallpaper-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: default;
+    }
+
+    body.idle #wallpaper-canvas {
+      cursor: none;
+    }
+
+    /* Subtle top-left badge (fades with HUD) */
+    .corner-badge {
+      position: fixed;
+      top: 18px;
+      left: 20px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: rgba(8, 10, 18, 0.56);
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+      font-size: 12px;
+      letter-spacing: 0.02em;
+      color: rgba(244, 247, 251, 0.88);
+      transition: opacity 0.55s ease, transform 0.55s ease;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .corner-badge .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #38f2c2;
+      box-shadow: 0 0 10px rgba(56, 242, 194, 0.85);
+      animation: pulse 3.2s ease-in-out infinite;
+    }
+
+    .corner-badge .res-pill {
+      color: rgba(200, 214, 235, 0.65);
+      font-variant-numeric: tabular-nums;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      padding-left: 8px;
+      border-left: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 0.72; transform: scale(0.95); }
+      50% { opacity: 1; transform: scale(1.1); }
+    }
+
+    /* Floating glass control dock */
+    .hud-wrap {
+      position: fixed;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      z-index: 30;
+      max-width: calc(100vw - 24px);
+      transition: opacity 0.55s ease, transform 0.55s ease;
+    }
+
+    body.idle .corner-badge,
+    body.idle .hud-wrap,
+    body.hud-hidden .corner-badge,
+    body.hud-hidden .hud-wrap {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    body.idle .hud-wrap,
+    body.hud-hidden .hud-wrap {
+      transform: translateX(-50%) translateY(14px);
+    }
+
+    body.idle .corner-badge,
+    body.hud-hidden .corner-badge {
+      transform: translateY(-8px);
+    }
+
+    .hud-panel {
+      display: none;
+      width: min(640px, calc(100vw - 28px));
+      padding: 16px 18px;
+      border-radius: 18px;
+      background: rgba(8, 11, 20, 0.72);
+      backdrop-filter: blur(24px) saturate(170%);
+      -webkit-backdrop-filter: blur(24px) saturate(170%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65);
+      gap: 14px;
+      flex-direction: column;
+    }
+
+    .hud-panel.open {
+      display: flex;
+    }
+
+    .panel-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .preset-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      width: 100%;
+    }
+
+    .preset-btn {
+      flex: 1 1 120px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 11px;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.04);
+      color: rgba(240, 245, 252, 0.86);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+    }
+
+    .preset-btn:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+
+    .preset-btn.active {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.42);
+      color: #ffffff;
+    }
+
+    .swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+
+    .sliders-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px 22px;
+      width: 100%;
+    }
+
+    .control-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .control-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: rgba(210, 222, 240, 0.78);
+    }
+
+    .control-label span:last-child {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: rgba(244, 247, 251, 0.92);
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.18);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #f5f8fc;
+      border: 2px solid rgba(12, 16, 28, 0.85);
+      box-shadow: 0 0 10px rgba(84, 214, 255, 0.65);
+      transition: transform 0.12s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #f5f8fc;
+      border: 2px solid rgba(12, 16, 28, 0.85);
+      box-shadow: 0 0 10px rgba(84, 214, 255, 0.65);
+    }
+
+    .divider {
+      height: 1px;
+      background: rgba(255, 255, 255, 0.09);
+      width: 100%;
+    }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 11.5px;
+      color: rgba(200, 214, 235, 0.72);
+    }
+
+    .toggle-chip, .scale-select {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      color: rgba(244, 247, 251, 0.9);
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+
+    .toggle-chip.active {
+      background: rgba(56, 242, 194, 0.15);
+      border-color: rgba(56, 242, 194, 0.5);
+      color: #a9ffe6;
+    }
+
+    .scale-select {
+      outline: none;
+    }
+
+    .scale-select option {
+      background: #0d1220;
+      color: #f4f7fb;
+    }
+
+    /* Compact dock pill */
+    .hud-dock {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px;
+      border-radius: 999px;
+      background: rgba(8, 11, 20, 0.64);
+      backdrop-filter: blur(22px) saturate(165%);
+      -webkit-backdrop-filter: blur(22px) saturate(165%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+      max-width: 100%;
+      overflow-x: auto;
+    }
+
+    .dock-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      border: none;
+      background: transparent;
+      color: rgba(244, 247, 251, 0.88);
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+
+    .dock-btn:hover {
+      background: rgba(255, 255, 255, 0.11);
+      color: #ffffff;
+    }
+
+    .dock-btn.active {
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+    }
+
+    .dock-btn.accent {
+      background: rgba(56, 242, 194, 0.16);
+      color: #9fffe4;
+    }
+
+    .dock-btn.accent:hover {
+      background: rgba(56, 242, 194, 0.28);
+      color: #ffffff;
+    }
+
+    .dock-sep {
+      width: 1px;
+      height: 18px;
+      background: rgba(255, 255, 255, 0.12);
+      margin: 0 2px;
+      flex-shrink: 0;
+    }
+
+    .dock-btn svg {
+      width: 14px;
+      height: 14px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex-shrink: 0;
+    }
+
+    /* Toast status notification */
+    .toast {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      padding: 9px 14px;
+      border-radius: 12px;
+      background: rgba(8, 12, 22, 0.82);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+      font-size: 12px;
+      color: #f4f7fb;
+      opacity: 0;
+      transform: translateY(-8px);
+      pointer-events: none;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      z-index: 40;
+      max-width: min(320px, calc(100vw - 40px));
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Subtle export progress overlay */
+    .export-overlay {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.58);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      z-index: 50;
+    }
+
+    .export-overlay.show {
+      display: flex;
+    }
+
+    .export-card {
+      width: min(340px, calc(100vw - 32px));
+      padding: 20px 22px;
+      border-radius: 18px;
+      background: rgba(10, 14, 24, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      text-align: center;
+    }
+
+    .export-title {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+
+    .export-sub {
+      font-size: 12px;
+      color: rgba(200, 214, 235, 0.76);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      width: 0%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #38f2c2, #4d8eff, #b76cff);
+      transition: width 0.12s linear;
+    }
+
+    .fallback-msg {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 32px;
+      text-align: center;
+      background: radial-gradient(circle at 50% 45%, #0c1830 0%, #000000 72%);
+      color: #dce6f5;
+      z-index: 60;
+    }
+
+    .fallback-msg.show {
+      display: flex;
+    }
+
+    @media (max-width: 600px) {
+      .corner-badge {
+        top: 12px;
+        left: 12px;
+        padding: 6px 10px;
+      }
+      .corner-badge .res-pill {
+        display: none;
+      }
+      .hud-wrap {
+        bottom: 12px;
+      }
+      .dock-btn .label-text {
+        display: none;
+      }
+      .dock-btn {
+        padding: 8px 10px;
+      }
+      .sliders-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="wallpaper-canvas" aria-label="Animated deep space nebula and cosmic aurora live wallpaper"></canvas>
+
+  <div class="corner-badge" id="corner-badge">
+    <span class="dot" id="status-dot"></span>
+    <span>Cosmic Aurora</span>
+    <span class="res-pill" id="res-readout">—</span>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div class="hud-wrap" id="hud-wrap">
+    <div class="hud-panel" id="hud-panel">
+      <div class="panel-row">
+        <div class="preset-group" id="preset-group">
+          <button type="button" class="preset-btn active" data-preset="0">
+            <span class="swatch" style="background: linear-gradient(135deg, #0b1936, #2be4c2, #6f62ff);"></span>
+            Deep Aurora
+          </button>
+          <button type="button" class="preset-btn" data-preset="1">
+            <span class="swatch" style="background: linear-gradient(135deg, #1b0a28, #f2559f, #4c7dff);"></span>
+            Nebula Rose
+          </button>
+          <button type="button" class="preset-btn" data-preset="2">
+            <span class="swatch" style="background: linear-gradient(135deg, #140b0e, #ffb457, #3d5af1);"></span>
+            Solar Void
+          </button>
+          <button type="button" class="preset-btn" data-preset="3">
+            <span class="swatch" style="background: linear-gradient(135deg, #051c1d, #36f5a3, #2c92ff);"></span>
+            Emerald Veil
+          </button>
+        </div>
+      </div>
+
+      <div class="sliders-grid">
+        <label class="control-item">
+          <span class="control-label"><span>Drift Speed</span><span id="val-speed">1.0×</span></span>
+          <input id="ctrl-speed" type="range" min="0" max="2.5" step="0.05" value="1" />
+        </label>
+        <label class="control-item">
+          <span class="control-label"><span>Aurora Glow</span><span id="val-aurora">1.00</span></span>
+          <input id="ctrl-aurora" type="range" min="0.1" max="1.65" step="0.05" value="1" />
+        </label>
+        <label class="control-item">
+          <span class="control-label"><span>Nebula Depth</span><span id="val-nebula">1.00</span></span>
+          <input id="ctrl-nebula" type="range" min="0.2" max="1.6" step="0.05" value="1" />
+        </label>
+        <label class="control-item">
+          <span class="control-label"><span>Starfield</span><span id="val-stars">1.00</span></span>
+          <input id="ctrl-stars" type="range" min="0.2" max="1.7" step="0.05" value="1" />
+        </label>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="meta-row">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+          <button type="button" class="toggle-chip active" id="btn-parallax">Parallax: On</button>
+          <select class="scale-select" id="ctrl-scale" aria-label="Live render quality">
+            <option value="auto" selected>Render: Native Retina</option>
+            <option value="1">Render: 1.0× (Eco)</option>
+            <option value="1.5">Render: 1.5× (Crisp)</option>
+            <option value="2">Render: 2.0× (Ultra)</option>
+          </select>
+        </div>
+        <span>16:10 OLED &middot; H hide &middot; Space pause &middot; F fullscreen</span>
+      </div>
+    </div>
+
+    <div class="hud-dock" id="hud-dock">
+      <button type="button" class="dock-btn" id="btn-play" title="Pause / Resume (Space)">
+        <svg id="icon-play" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>
+        <span class="label-text" id="play-label">Pause</span>
+      </button>
+      <div class="dock-sep"></div>
+      <button type="button" class="dock-btn" id="btn-customize" title="Customize Wallpaper">
+        <svg viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6"></line><circle cx="9" cy="6" r="2.2" fill="currentColor" stroke="none"></circle><line x1="4" y1="12" x2="20" y2="12"></line><circle cx="15" cy="12" r="2.2" fill="currentColor" stroke="none"></circle><line x1="4" y1="18" x2="20" y2="18"></line><circle cx="11" cy="18" r="2.2" fill="currentColor" stroke="none"></circle></svg>
+        <span class="label-text">Customize</span>
+      </button>
+      <button type="button" class="dock-btn accent" id="btn-export-8k" title="Render & download true 8K (7680×4800) 16:10 PNG">
+        <svg viewBox="0 0 24 24"><path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M4 20h16"></path></svg>
+        <span class="label-text">Save 8K PNG</span>
+      </button>
+      <div class="dock-sep"></div>
+      <button type="button" class="dock-btn" id="btn-hide" title="Pure wallpaper mode (H)">
+        <svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"></path><circle cx="12" cy="12" r="2.5"></circle></svg>
+        <span class="label-text">Hide UI</span>
+      </button>
+      <button type="button" class="dock-btn" id="btn-fullscreen" title="Fullscreen (F)">
+        <svg viewBox="0 0 24 24"><path d="M4 9V4h5"></path><path d="M20 9V4h-5"></path><path d="M4 15v5h5"></path><path d="M20 15v5h-5"></path></svg>
+        <span class="label-text">Fullscreen</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="export-overlay" id="export-overlay">
+    <div class="export-card">
+      <div class="export-title" id="export-title">Rendering True 8K Frame</div>
+      <div class="export-sub" id="export-sub">Preparing 7680 &times; 4800 (16:10) tiled GPU pass&hellip;</div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="fallback-msg" id="fallback-msg">
+    <div>
+      <h2 style="font-size:18px; margin-bottom:8px;">WebGL Is Required</h2>
+      <p style="font-size:13px; color:rgba(210,222,240,0.75); max-width:380px;">
+        Enable hardware acceleration or open this file in a modern browser (Chrome, Safari, Firefox, Edge, Lively Wallpaper, or Wallpaper Engine).
+      </p>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const canvas = document.getElementById("wallpaper-canvas");
+      const gl = canvas.getContext("webgl", {
+        alpha: false,
+        antialias: false,
+        depth: false,
+        stencil: false,
+        powerPreference: "high-performance",
+        preserveDrawingBuffer: true
+      });
+
+      if (!gl) {
+        document.getElementById("fallback-msg").classList.add("show");
+        return;
+      }
+
+      // ---- Presets (Deep OLED-tuned cosmic palettes) ----
+      const PRESETS = [
+        {
+          name: "Deep Aurora",
+          dot: "#38f2c2",
+          nebulaA: [0.06, 0.14, 0.42],
+          nebulaB: [0.24, 0.08, 0.46],
+          nebulaCore: [0.18, 0.56, 0.92],
+          auroraLow: [0.14, 0.98, 0.78],
+          auroraMid: [0.12, 0.52, 1.00],
+          auroraHigh: [0.54, 0.18, 0.96]
+        },
+        {
+          name: "Nebula Rose",
+          dot: "#f763a8",
+          nebulaA: [0.26, 0.05, 0.34],
+          nebulaB: [0.08, 0.11, 0.38],
+          nebulaCore: [0.95, 0.28, 0.62],
+          auroraLow: [1.00, 0.34, 0.66],
+          auroraMid: [0.56, 0.22, 0.98],
+          auroraHigh: [0.18, 0.56, 1.00]
+        },
+        {
+          name: "Solar Void",
+          dot: "#ffb457",
+          nebulaA: [0.24, 0.07, 0.14],
+          nebulaB: [0.06, 0.11, 0.32],
+          nebulaCore: [1.00, 0.54, 0.20],
+          auroraLow: [1.00, 0.72, 0.30],
+          auroraMid: [0.92, 0.26, 0.36],
+          auroraHigh: [0.30, 0.34, 0.96]
+        },
+        {
+          name: "Emerald Veil",
+          dot: "#36f5a3",
+          nebulaA: [0.02, 0.18, 0.22],
+          nebulaB: [0.04, 0.10, 0.30],
+          nebulaCore: [0.16, 0.78, 0.68],
+          auroraLow: [0.22, 1.00, 0.62],
+          auroraMid: [0.08, 0.76, 0.88],
+          auroraHigh: [0.16, 0.34, 0.94]
+        }
+      ];
+
+      // Read optional URL params for clean Wallpaper Engine / Lively / Plash setup
+      const params = new URLSearchParams(window.location.search);
+      const presetParam = params.get("preset");
+      let initialPreset = 0;
+      if (presetParam) {
+        const idx = PRESETS.findIndex((p) => p.name.toLowerCase().replace(/\s+/g, "-") === presetParam.toLowerCase() || p.name.toLowerCase().includes(presetParam.toLowerCase()));
+        if (idx >= 0) initialPreset = idx;
+      }
+
+      const state = {
+        preset: initialPreset,
+        speed: clamp(parseFloat(params.get("speed") ?? "1"), 0, 2.5),
+        aurora: clamp(parseFloat(params.get("aurora") ?? "1"), 0.1, 1.65),
+        nebula: clamp(parseFloat(params.get("nebula") ?? "1"), 0.2, 1.6),
+        stars: clamp(parseFloat(params.get("stars") ?? "1"), 0.2, 1.7),
+        parallax: params.get("parallax") !== "0",
+        scaleMode: "auto",
+        playing: true,
+        hudHidden: params.get("hud") === "0",
+        time: 14.5, // Start on an immediately lush frame
+        mouseTarget: [0, 0],
+        mouseSmooth: [0, 0],
+        exporting: false,
+        // Smoothed color uniforms for velvety palette transitions
+        colors: clonePalette(PRESETS[initialPreset])
+      };
+
+      function clamp(v, lo, hi) {
+        return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo;
+      }
+
+      function clonePalette(p) {
+        return {
+          nebulaA: p.nebulaA.slice(),
+          nebulaB: p.nebulaB.slice(),
+          nebulaCore: p.nebulaCore.slice(),
+          auroraLow: p.auroraLow.slice(),
+          auroraMid: p.auroraMid.slice(),
+          auroraHigh: p.auroraHigh.slice()
+        };
+      }
+
+      // ---- Shaders ----
+      const VERT_SRC = `
+        attribute vec2 a_pos;
+        void main() {
+          gl_Position = vec4(a_pos, 0.0, 1.0);
+        }
+      `;
+
+      const FRAG_SRC = `
+        precision highp float;
+
+        uniform vec2 u_fullRes;
+        uniform vec2 u_tileOffset;
+        uniform float u_time;
+        uniform vec2 u_mouse;
+        uniform float u_aurora;
+        uniform float u_nebula;
+        uniform float u_stars;
+
+        uniform vec3 u_nebulaA;
+        uniform vec3 u_nebulaB;
+        uniform vec3 u_nebulaCore;
+        uniform vec3 u_auroraLow;
+        uniform vec3 u_auroraMid;
+        uniform vec3 u_auroraHigh;
+
+        const mat2 ROT = mat2(0.80, 0.60, -0.60, 0.80);
+
+        // GPU-stable, sin-free hashes (Dave Hoskins)
+        float hash21(vec2 p) {
+          vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+          p3 += dot(p3, p3.yzx + 33.33);
+          return fract((p3.x + p3.y) * p3.z);
+        }
+
+        vec2 hash22(vec2 p) {
+          vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+          p3 += dot(p3, p3.yzx + 33.33);
+          return fract((p3.xx + p3.yz) * p3.zy);
+        }
+
+        vec3 hash32(vec2 p) {
+          vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+          p3 += dot(p3, p3.yxz + 33.33);
+          return fract((p3.xxy + p3.yzz) * p3.zyx);
+        }
+
+        float noise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          float a = hash21(i);
+          float b = hash21(i + vec2(1.0, 0.0));
+          float c = hash21(i + vec2(0.0, 1.0));
+          float d = hash21(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+        }
+
+        float fbm5(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          for (int i = 0; i < 5; i++) {
+            v += a * noise(p);
+            p = ROT * p * 2.03 + vec2(17.1, 31.7);
+            a *= 0.5;
+          }
+          return v;
+        }
+
+        float fbm4(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          for (int i = 0; i < 4; i++) {
+            v += a * noise(p);
+            p = ROT * p * 2.05 + vec2(9.2, 23.4);
+            a *= 0.5;
+          }
+          return v;
+        }
+
+        // Single parallax star layer scaled cleanly for any resolution (1080p → 8K)
+        vec3 starLayer(vec2 uv, float scale, float density, float t, float brightness, bool hero) {
+          vec2 gv = uv * scale;
+          vec2 id = floor(gv);
+          vec2 f = fract(gv) - 0.5;
+          vec3 col = vec3(0.0);
+
+          vec3 h = hash32(id + scale * 0.13);
+          if (h.x > density) return col;
+
+          vec2 pos = (h.yz - 0.5) * 0.72;
+          vec2 d = f - pos;
+          float dist = length(d);
+
+          float twinkle = 0.72 + 0.28 * sin(t * (1.2 + h.x * 4.2) + h.y * 62.8318);
+          float mag = pow(hash21(id * 1.7 + 3.1), hero ? 2.4 : 3.2);
+
+          // Blackbody-like stellar tint (cool blue-white -> pure white -> soft amber)
+          float temp = hash21(id * 2.3 + 11.7);
+          vec3 tint = mix(vec3(0.66, 0.80, 1.00), vec3(1.00, 0.96, 0.90), smoothstep(0.0, 0.6, temp));
+          tint = mix(tint, vec3(1.00, 0.78, 0.56), smoothstep(0.68, 1.0, temp));
+
+          // Resolution-aware pinpoint crispness
+          float px = (scale / max(u_fullRes.y, 600.0)) * 0.88;
+          float core = smoothstep(px * (1.15 + mag * 0.85), 0.0, dist);
+          float halo = exp(-dist * (hero ? 26.0 : 52.0)) * (hero ? 0.42 : 0.12);
+
+          float rays = 0.0;
+          if (hero && mag > 0.36) {
+            float rx = exp(-abs(d.x) * 145.0) * exp(-abs(d.y) * 12.0);
+            float ry = exp(-abs(d.y) * 145.0) * exp(-abs(d.x) * 12.0);
+            rays = (rx + ry) * 0.55 * (mag - 0.30);
+          }
+
+          col += tint * (core * 1.45 + halo + rays) * (0.20 + mag * 1.65) * twinkle * brightness;
+          return col;
+        }
+
+        // Volumetric silk aurora ribbon with sharp luminous crest & vertical rays
+        vec3 auroraCurtain(vec2 uv, float t, float phase, float baseY, float amp, float width, float strength) {
+          float wave =
+            sin(uv.x * 1.95 + t * 0.14 + phase) * amp +
+            sin(uv.x * 3.70 - t * 0.09 + phase * 1.7) * (amp * 0.36) +
+            (fbm4(vec2(uv.x * 1.35 + phase, t * 0.045)) - 0.5) * (amp * 0.78);
+
+          // Gentle diagonal sweep across the 16:10 frame
+          float slope = uv.x * 0.12 * cos(phase);
+          float dy = uv.y - (baseY + slope + wave);
+
+          // Sharp luminous lower rim fading smoothly upward into deep space
+          float lowerMask = smoothstep(-width * 0.14, width * 0.025, dy);
+          float upperFade = exp(-max(dy, 0.0) * (1.35 / width));
+          float band = lowerMask * upperFade;
+
+          // Distinct shimmering vertical curtain rays
+          float rayNoise = fbm4(vec2(uv.x * 9.5 + phase * 3.1 + sin(uv.y * 2.2) * 0.16, uv.y * 0.65 - t * 0.12));
+          float fineRays = fbm4(vec2(uv.x * 26.0 - t * 0.07 + phase, uv.y * 0.38));
+          float rays = mix(0.18, 1.45, smoothstep(0.32, 0.86, rayNoise)) * (0.68 + 0.45 * fineRays);
+
+          // Taper gracefully toward far horizontal edges
+          float hFade = smoothstep(0.95, 0.18, abs(uv.x));
+          float alpha = band * rays * hFade * strength;
+
+          // Deep spectral vertical transition from vivid crest to translucent upper violet
+          float hGrad = clamp(dy / (width * 1.65), 0.0, 1.0);
+          vec3 col = mix(u_auroraLow, u_auroraMid, smoothstep(0.0, 0.40, hGrad));
+          col = mix(col, u_auroraHigh, smoothstep(0.34, 0.92, hGrad));
+
+          // Crisp radiant lip right along the bottom edge of the magnetic ribbon
+          float lip = exp(-abs(dy - width * 0.015) / (width * 0.09)) * smoothstep(0.30, 0.90, rayNoise);
+          col += mix(u_auroraLow, vec3(1.0), 0.25) * lip * 0.95;
+
+          return col * alpha;
+        }
+
+        // Occasional silent meteor gliding across deep space
+        vec3 shootingStar(vec2 uv, float t) {
+          float cycle = 11.5;
+          float idx = floor(t / cycle);
+          float localT = mod(t, cycle);
+          float startDelay = 1.8 + hash21(vec2(idx, 4.7)) * 4.5;
+          float life = localT - startDelay;
+          if (life < 0.0 || life > 1.35) return vec3(0.0);
+
+          float prog = life / 1.35;
+          vec2 seed = hash22(vec2(idx * 3.17, 9.21));
+          vec2 origin = vec2(-0.85 + seed.x * 0.95, 0.22 + seed.y * 0.30);
+          vec2 dir = normalize(vec2(0.88, -0.34 - seed.y * 0.18));
+
+          vec2 head = origin + dir * (prog * 0.85);
+          vec2 tail = head - dir * (0.19 * sin(prog * 3.14159));
+
+          vec2 pa = uv - tail;
+          vec2 ba = head - tail;
+          float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-5), 0.0, 1.0);
+          float d = length(pa - ba * h);
+
+          float px = 1.0 / max(u_fullRes.y, 600.0);
+          float core = smoothstep(px * 1.6, 0.0, d);
+          float glow = exp(-d * 170.0) * 0.42;
+          float env = sin(prog * 3.14159) * smoothstep(0.0, 1.0, h);
+
+          return mix(vec3(0.55, 0.85, 1.0), vec3(1.0, 0.98, 0.95), h) * (core + glow) * env * 1.25;
+        }
+
+        // ACES Filmic tone mapping for rich OLED contrast without flat clipping
+        vec3 aces(vec3 x) {
+          const float a = 2.51;
+          const float b = 0.03;
+          const float c = 2.43;
+          const float d = 0.59;
+          const float e = 0.14;
+          return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+        }
+
+        void main() {
+          vec2 fullFrag = gl_FragCoord.xy + u_tileOffset;
+          vec2 uv = (fullFrag - 0.5 * u_fullRes) / u_fullRes.y;
+          float t = u_time;
+
+          // Pure OLED void base
+          vec3 col = vec3(0.0008, 0.0012, 0.003);
+
+          // Gentle diagonal tilt for sculptural galactic sweep
+          vec2 nebUv = uv + u_mouse * 0.018;
+          vec2 gal = mat2(0.92, 0.39, -0.39, 0.92) * nebUv;
+
+          // Domain-warped FBM nebula gas
+          vec2 p = gal * 1.95 + vec2(t * 0.007, -t * 0.004);
+          vec2 q = vec2(
+            fbm5(p + vec2(0.0, 1.3)),
+            fbm5(p + vec2(5.2, 1.3))
+          );
+          vec2 r = vec2(
+            fbm5(p + 2.55 * q + vec2(1.7 + t * 0.006, 9.2)),
+            fbm5(p + 2.55 * q + vec2(8.3, 2.8 - t * 0.005))
+          );
+          float f = fbm5(p + 2.35 * r);
+
+          // Tight galactic spine with deep ink-black dust lanes for authentic astrophotography contrast
+          float spine = exp(-pow((gal.y + 0.03) * 3.15, 2.0));
+          float pocket = smoothstep(0.36, 0.90, f);
+          float wisp = smoothstep(0.48, 0.92, f) * smoothstep(0.25, 0.85, r.x);
+          float dustNoise = fbm4(gal * 4.2 + q * 1.35 - vec2(t * 0.004, 0.0));
+          float dustCarve = mix(1.0, 0.14, smoothstep(0.44, 0.74, dustNoise) * spine);
+
+          vec3 nebCol = mix(u_nebulaA, u_nebulaB, clamp(r.x * 1.45 - 0.2, 0.0, 1.0));
+          float ridge = pow(clamp(f * 1.06, 0.0, 1.0), 3.6) * spine;
+          nebCol += u_nebulaCore * (ridge * 1.35 + wisp * 0.45);
+
+          float nebDensity = (pocket * (0.14 + 0.92 * spine) + wisp * 0.18) * dustCarve;
+          col += nebCol * nebDensity * u_nebula;
+
+          // Focused deep-core starlight bloom tucked off-center
+          vec2 corePos = nebUv - vec2(-0.18, -0.06);
+          float coreGlow = exp(-dot(corePos, corePos) * 5.2) * (0.28 + 0.72 * q.y);
+          col += mix(u_nebulaA, u_nebulaCore, 0.72) * coreGlow * 0.28 * u_nebula;
+
+          // Three layered silky cosmic aurora curtains
+          vec2 auUv = uv + u_mouse * 0.032;
+          col += auroraCurtain(auUv, t * 1.00, 0.35,  0.10, 0.12, 0.115, 0.82) * u_aurora;
+          col += auroraCurtain(auUv, t * 0.80, 2.25, -0.05, 0.13, 0.155, 0.58) * u_aurora;
+          col += auroraCurtain(auUv, t * 1.18, 4.65,  0.22, 0.09, 0.095, 0.42) * u_aurora;
+
+          // Three parallax pinpoint starfield planes (razor sharp at 1080p, 4K & 8K)
+          col += starLayer(uv + u_mouse * 0.008,  74.0, 0.21, t * 0.6,  0.48, false) * u_stars;
+          col += starLayer(uv + u_mouse * 0.017,  39.0, 0.16, t * 0.9,  0.78, false) * u_stars;
+          col += starLayer(uv + u_mouse * 0.028,  16.0, 0.11, t * 1.15, 1.32, true)  * u_stars;
+
+          // Occasional silent meteor
+          col += shootingStar(uv + u_mouse * 0.02, t) * u_stars;
+
+          // Deep OLED edge vignette so outer borders drop into pure pixel-off black
+          float vig = 1.0 - smoothstep(0.32, 1.12, length(uv * vec2(0.84, 1.10)));
+          col *= mix(0.08, 1.0, vig);
+
+          // ACES tone mapping + slightly deeper OLED shadow curve
+          col = aces(col * 1.18);
+          col = pow(col, vec3(1.12));
+
+          // Interleaved gradient dither to remove all 8-bit banding on OLED panels
+          float dither = fract(52.9829189 * fract(dot(fullFrag, vec2(0.06711056, 0.00583715))));
+          col += (dither - 0.5) / 255.0;
+
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `;
+
+      function compileShader(type, source) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+          throw new Error(gl.getShaderInfoLog(shader) || "Shader compile error");
+        }
+        return shader;
+      }
+
+      const program = gl.createProgram();
+      gl.attachShader(program, compileShader(gl.VERTEX_SHADER, VERT_SRC));
+      gl.attachShader(program, compileShader(gl.FRAGMENT_SHADER, FRAG_SRC));
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+        throw new Error(gl.getProgramInfoLog(program) || "Program link error");
+      }
+      gl.useProgram(program);
+
+      // Full-screen quad
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+      const aPos = gl.getAttribLocation(program, "a_pos");
+      gl.enableVertexAttribArray(aPos);
+      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+      // Uniform handles
+      const U = {
+        fullRes: gl.getUniformLocation(program, "u_fullRes"),
+        tileOffset: gl.getUniformLocation(program, "u_tileOffset"),
+        time: gl.getUniformLocation(program, "u_time"),
+        mouse: gl.getUniformLocation(program, "u_mouse"),
+        aurora: gl.getUniformLocation(program, "u_aurora"),
+        nebula: gl.getUniformLocation(program, "u_nebula"),
+        stars: gl.getUniformLocation(program, "u_stars"),
+        nebulaA: gl.getUniformLocation(program, "u_nebulaA"),
+        nebulaB: gl.getUniformLocation(program, "u_nebulaB"),
+        nebulaCore: gl.getUniformLocation(program, "u_nebulaCore"),
+        auroraLow: gl.getUniformLocation(program, "u_auroraLow"),
+        auroraMid: gl.getUniformLocation(program, "u_auroraMid"),
+        auroraHigh: gl.getUniformLocation(program, "u_auroraHigh")
+      };
+
+      // ---- Resize / DPR Management ----
+      const resReadout = document.getElementById("res-readout");
+      const maxTex = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 4096;
+
+      function getTargetScale() {
+        if (state.scaleMode === "auto") return Math.min(window.devicePixelRatio || 1, 2.5);
+        return parseFloat(state.scaleMode);
+      }
+
+      function resizeCanvas() {
+        if (state.exporting) return;
+        const scale = getTargetScale();
+        const w = Math.min(Math.max(1, Math.round(window.innerWidth * scale)), maxTex);
+        const h = Math.min(Math.max(1, Math.round(window.innerHeight * scale)), maxTex);
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+          gl.viewport(0, 0, w, h);
+        }
+        resReadout.textContent = `${w}×${h}`;
+      }
+
+      window.addEventListener("resize", resizeCanvas);
+      resizeCanvas();
+
+      // ---- Draw Helper ----
+      function applyUniforms(fullW, fullH, offX, offY) {
+        gl.uniform2f(U.fullRes, fullW, fullH);
+        gl.uniform2f(U.tileOffset, offX, offY);
+        gl.uniform1f(U.time, state.time);
+        gl.uniform2f(U.mouse, state.mouseSmooth[0], state.mouseSmooth[1]);
+        gl.uniform1f(U.aurora, state.aurora);
+        gl.uniform1f(U.nebula, state.nebula);
+        gl.uniform1f(U.stars, state.stars);
+        gl.uniform3fv(U.nebulaA, state.colors.nebulaA);
+        gl.uniform3fv(U.nebulaB, state.colors.nebulaB);
+        gl.uniform3fv(U.nebulaCore, state.colors.nebulaCore);
+        gl.uniform3fv(U.auroraLow, state.colors.auroraLow);
+        gl.uniform3fv(U.auroraMid, state.colors.auroraMid);
+        gl.uniform3fv(U.auroraHigh, state.colors.auroraHigh);
+      }
+
+      function lerpVec3(cur, target, alpha) {
+        cur[0] += (target[0] - cur[0]) * alpha;
+        cur[1] += (target[1] - cur[1]) * alpha;
+        cur[2] += (target[2] - cur[2]) * alpha;
+      }
+
+      let lastTs = performance.now();
+      function frame(ts) {
+        const dt = Math.min(0.08, (ts - lastTs) * 0.001);
+        lastTs = ts;
+
+        if (!state.exporting) {
+          if (state.playing) {
+            state.time += dt * state.speed;
+          }
+
+          // Smooth color transitions between presets
+          const target = PRESETS[state.preset];
+          const mixRate = 1 - Math.exp(-dt * 3.5);
+          lerpVec3(state.colors.nebulaA, target.nebulaA, mixRate);
+          lerpVec3(state.colors.nebulaB, target.nebulaB, mixRate);
+          lerpVec3(state.colors.nebulaCore, target.nebulaCore, mixRate);
+          lerpVec3(state.colors.auroraLow, target.auroraLow, mixRate);
+          lerpVec3(state.colors.auroraMid, target.auroraMid, mixRate);
+          lerpVec3(state.colors.auroraHigh, target.auroraHigh, mixRate);
+
+          // Smooth parallax easing
+          const mx = state.parallax ? state.mouseTarget[0] : 0;
+          const my = state.parallax ? state.mouseTarget[1] : 0;
+          const pRate = 1 - Math.exp(-dt * 4.0);
+          state.mouseSmooth[0] += (mx - state.mouseSmooth[0]) * pRate;
+          state.mouseSmooth[1] += (my - state.mouseSmooth[1]) * pRate;
+
+          gl.viewport(0, 0, canvas.width, canvas.height);
+          applyUniforms(canvas.width, canvas.height, 0, 0);
+          gl.drawArrays(gl.TRIANGLES, 0, 6);
+        }
+
+        requestAnimationFrame(frame);
+      }
+
+      // ---- True 8K (7680×4800) Tiled PNG Export ----
+      const exportOverlay = document.getElementById("export-overlay");
+      const exportTitle = document.getElementById("export-title");
+      const exportSub = document.getElementById("export-sub");
+      const progressFill = document.getElementById("progress-fill");
+
+      async function export8K() {
+        if (state.exporting) return;
+        state.exporting = true;
+        exportOverlay.classList.add("show");
+        progressFill.style.width = "0%";
+
+        const FULL_W = 7680;
+        const FULL_H = 4800; // True 8K 16:10
+        const TILE_W = 1920;
+        const TILE_H = 1200; // 4×4 exact tiles, crisp & safe on all GPUs
+        const cols = FULL_W / TILE_W;
+        const rows = FULL_H / TILE_H;
+        const total = cols * rows;
+
+        // Remember live canvas size
+        const prevW = canvas.width;
+        const prevH = canvas.height;
+
+        try {
+          exportTitle.textContent = "Rendering True 8K Frame";
+          exportSub.textContent = "7680 × 4800 (16:10) · 0 / 16 tiles";
+
+          // Snap palette to exact target before export
+          state.colors = clonePalette(PRESETS[state.preset]);
+
+          const outCanvas = document.createElement("canvas");
+          outCanvas.width = FULL_W;
+          outCanvas.height = FULL_H;
+          const ctx = outCanvas.getContext("2d", { alpha: false });
+          if (!ctx) throw new Error("Could not allocate 8K export buffer");
+
+          canvas.width = TILE_W;
+          canvas.height = TILE_H;
+          gl.viewport(0, 0, TILE_W, TILE_H);
+
+          let done = 0;
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              // WebGL origin is bottom-left; Canvas2D origin is top-left
+              const offX = c * TILE_W;
+              const offY = (rows - 1 - r) * TILE_H;
+              applyUniforms(FULL_W, FULL_H, offX, offY);
+              gl.drawArrays(gl.TRIANGLES, 0, 6);
+              gl.finish();
+
+              ctx.drawImage(canvas, c * TILE_W, r * TILE_H);
+              done++;
+              progressFill.style.width = `${Math.round((done / total) * 100)}%`;
+              exportSub.textContent = `7680 × 4800 (16:10) · ${done} / ${total} tiles`;
+              await new Promise((res) => setTimeout(res, 16));
+            }
+          }
+
+          exportSub.textContent = "Encoding lossless PNG…";
+          await new Promise((res) => setTimeout(res, 30));
+
+          const blob = await new Promise((resolve) => outCanvas.toBlob(resolve, "image/png"));
+          if (!blob) throw new Error("Browser PNG export returned empty data");
+
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          const slug = PRESETS[state.preset].name.toLowerCase().replace(/\s+/g, "-");
+          a.href = url;
+          a.download = `cosmic-aurora-${slug}-8k-7680x4800.png`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+
+          const mb = (blob.size / (1024 * 1024)).toFixed(1);
+          showToast(`Saved 8K 16:10 PNG (${mb} MB)`);
+        } catch (err) {
+          showToast(`Export error: ${err.message || "try a desktop browser"}`);
+        } finally {
+          canvas.width = prevW;
+          canvas.height = prevH;
+          gl.viewport(0, 0, prevW, prevH);
+          state.exporting = false;
+          exportOverlay.classList.remove("show");
+        }
+      }
+
+      // ---- Toast ----
+      const toastEl = document.getElementById("toast");
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove("show"), 3000);
+      }
+
+      // ---- Auto-hide Idle HUD ----
+      let idleTimer = null;
+      const hudPanel = document.getElementById("hud-panel");
+
+      function resetIdle() {
+        document.body.classList.remove("idle");
+        clearTimeout(idleTimer);
+        if (!hudPanel.classList.contains("open")) {
+          idleTimer = setTimeout(() => {
+            document.body.classList.add("idle");
+          }, 3400);
+        }
+      }
+
+      window.addEventListener("pointermove", (e) => {
+        if (!state.hudHidden) resetIdle();
+        state.mouseTarget[0] = (e.clientX / window.innerWidth - 0.5) * 2.0;
+        state.mouseTarget[1] = -(e.clientY / window.innerHeight - 0.5) * 2.0;
+      });
+      window.addEventListener("pointerdown", () => {
+        if (state.hudHidden) {
+          state.hudHidden = false;
+          document.body.classList.remove("hud-hidden");
+        }
+        resetIdle();
+      });
+
+      // ---- Controls Wiring ----
+      const statusDot = document.getElementById("status-dot");
+      const presetButtons = Array.from(document.querySelectorAll(".preset-btn"));
+
+      function setPreset(idx) {
+        state.preset = idx;
+        presetButtons.forEach((b, i) => b.classList.toggle("active", i === idx));
+        const dotCol = PRESETS[idx].dot;
+        statusDot.style.background = dotCol;
+        statusDot.style.boxShadow = `0 0 10px ${dotCol}`;
+      }
+
+      setPreset(initialPreset);
+      presetButtons.forEach((btn) => {
+        btn.addEventListener("click", () => setPreset(Number(btn.dataset.preset)));
+      });
+
+      function bindRange(id, valId, key, fmt) {
+        const el = document.getElementById(id);
+        const readout = document.getElementById(valId);
+        el.value = String(state[key]);
+        readout.textContent = fmt(state[key]);
+        el.addEventListener("input", () => {
+          state[key] = parseFloat(el.value);
+          readout.textContent = fmt(state[key]);
+        });
+      }
+
+      bindRange("ctrl-speed", "val-speed", "speed", (v) => `${v.toFixed(2).replace(/\.00$/, ".0")}×`);
+      bindRange("ctrl-aurora", "val-aurora", "aurora", (v) => v.toFixed(2));
+      bindRange("ctrl-nebula", "val-nebula", "nebula", (v) => v.toFixed(2));
+      bindRange("ctrl-stars", "val-stars", "stars", (v) => v.toFixed(2));
+
+      const btnParallax = document.getElementById("btn-parallax");
+      btnParallax.classList.toggle("active", state.parallax);
+      btnParallax.textContent = state.parallax ? "Parallax: On" : "Parallax: Off";
+      btnParallax.addEventListener("click", () => {
+        state.parallax = !state.parallax;
+        btnParallax.classList.toggle("active", state.parallax);
+        btnParallax.textContent = state.parallax ? "Parallax: On" : "Parallax: Off";
+      });
+
+      document.getElementById("ctrl-scale").addEventListener("change", (e) => {
+        state.scaleMode = e.target.value;
+        resizeCanvas();
+      });
+
+      const btnPlay = document.getElementById("btn-play");
+      const playLabel = document.getElementById("play-label");
+      const iconPlay = document.getElementById("icon-play");
+      function togglePlay() {
+        state.playing = !state.playing;
+        playLabel.textContent = state.playing ? "Pause" : "Resume";
+        iconPlay.innerHTML = state.playing
+          ? '<rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect>'
+          : '<polygon points="7,4 20,12 7,20" fill="currentColor" stroke="none"></polygon>';
+      }
+      btnPlay.addEventListener("click", togglePlay);
+
+      const btnCustomize = document.getElementById("btn-customize");
+      btnCustomize.addEventListener("click", () => {
+        const open = hudPanel.classList.toggle("open");
+        btnCustomize.classList.toggle("active", open);
+        resetIdle();
+      });
+
+      document.getElementById("btn-export-8k").addEventListener("click", export8K);
+
+      function toggleHud() {
+        state.hudHidden = !state.hudHidden;
+        document.body.classList.toggle("hud-hidden", state.hudHidden);
+        if (state.hudHidden) {
+          hudPanel.classList.remove("open");
+          btnCustomize.classList.remove("active");
+          showToast("UI hidden · press H or click to show");
+        }
+      }
+      document.getElementById("btn-hide").addEventListener("click", toggleHud);
+
+      async function toggleFullscreen() {
+        try {
+          if (!document.fullscreenElement) {
+            await document.documentElement.requestFullscreen();
+          } else {
+            await document.exitFullscreen();
+          }
+        } catch {
+          showToast("Fullscreen unavailable in embedded view — open file in browser");
+        }
+      }
+      document.getElementById("btn-fullscreen").addEventListener("click", toggleFullscreen);
+
+      // Keyboard shortcuts
+      window.addEventListener("keydown", (e) => {
+        if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+        const k = e.key.toLowerCase();
+        if (k === " ") {
+          e.preventDefault();
+          togglePlay();
+        } else if (k === "h") {
+          toggleHud();
+        } else if (k === "f") {
+          toggleFullscreen();
+        } else if (k === "1" || k === "2" || k === "3" || k === "4") {
+          setPreset(Number(k) - 1);
+          showToast(`Palette: ${PRESETS[Number(k) - 1].name}`);
+        }
+      });
+
+      if (state.hudHidden) {
+        document.body.classList.add("hud-hidden");
+      } else {
+        resetIdle();
+      }
+
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
